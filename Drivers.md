@@ -1,345 +1,286 @@
-# Drivers Directory
+# Hardware Drivers
 
-This directory contains hardware drivers and their C++ wrappers for the RaiBoard project.
+Comprehensive guide to all available hardware drivers and interfaces.
 
-## Structure
+## Display (ILI9341 TFT)
 
-```
-drivers/
-├── c_drivers/              # Low-level C drivers
-│   ├── lora/              # LoRa radio driver (SX126x)
-│   │   ├── lora_radio.h
-│   │   └── lora_radio.c
-│   └── display/           # ILI9341 TFT display driver
-│       ├── ili9341_display.h
-│       └── ili9341_display.c
-├── cpp_wrappers/          # C++ object-oriented wrappers
-│   ├── LoRa.hpp
-│   ├── LoRa.cpp
-│   ├── Display.hpp
-│   └── Display.cpp
-└── CMakeLists.txt         # Build configuration
-```
+**240x320 16-bit color SPI display**
 
-## Driver Overview
-
-### C Drivers - Low-Level Hardware Interfaces
-
-The C drivers provide bare-bones, minimal interfaces to hardware. They're designed to be:
-- **Lightweight**: Minimal overhead
-- **Portable**: Easy to adapt to different platforms
-- **Straightforward**: Direct hardware manipulation
-
-#### lora_radio.h/c - LoRa SX126x Radio Driver
-
-**Hardware**: SX126x LoRa radio module
-
-**Features**:
-- SPI communication interface
-- Operating modes: IDLE, TX, RX, ERROR
-- Frequency range: 150-960 MHz
-- Spreading factors: SF5-SF12
-- Bandwidth options: 7.8-500 MHz
-- TX Power: Configurable up to 22 dBm
-- DMA-based data transfer support
-
-**Hardware Connections Required**:
-```
-SX126x Module → Pico
-------------------
-VCC → 3.3V
-GND → GND
-CLK → GPIO SCK (SPI)
-MOSI → GPIO MOSI (SPI)
-MISO → GPIO MISO (SPI)
-CS → GPIO (configurable)
-RST → GPIO (configurable)
-INT → GPIO (configurable)
-```
-
-**Key Functions**:
-- `bool lora_init_default()` - Initialize with defaults
-- `bool lora_transmit(const uint8_t* data, size_t len)` - Send data
-- `void lora_set_rx_mode()` - Enter receive mode
-- `bool lora_get_rx_data(uint8_t* buffer, size_t* len, int16_t* rssi, int8_t* snr)` - Get received data
-- `void lora_set_frequency(uint32_t freq_hz)` - Change frequency
-- `void lora_set_spreading_factor(lora_spreading_factor_t sf)` - Adjust range/speed tradeoff
-
----
-
-#### ili9341_display.h/c - ILI9341 TFT Display Driver
-
-**Hardware**: ILI9341 240×320 pixel TFT display
-
-**Features**:
-- 240×320 resolution in 16-bit RGB565 color
-- 4-orientation support (0°, 90°, 180°, 270°)
-- Hardware-accelerated drawing primitives
-- 153.6 KB frame buffer (optional)
-- Low-power sleep mode
-
-**Hardware Connections Required**:
-```
-ILI9341 Module → Pico
----------------------
-VCC → 3.3V
-GND → GND
-CLK → GPIO SCK (SPI)
-MOSI → GPIO MOSI (SPI)
-MISO → GPIO MISO (SPI) [optional for reading]
-CS → GPIO (configurable)
-D/C → GPIO (configurable)
-RST → GPIO (configurable)
-BL → GPIO or 3.3V (for backlight)
-```
-
-**Key Functions**:
-- `bool display_init_default()` - Initialize with defaults
-- `void display_fill_screen(uint16_t color)` - Fill entire screen
-- `void display_write_pixel(uint16_t x, uint16_t y, uint16_t color)` - Draw pixel
-- `void display_write_string(uint16_t x, uint16_t y, const char* str, uint16_t fg, uint16_t bg)` - Draw text
-- `void display_set_rotation(display_rotation_t rotation)` - Rotate display
-- `void display_enter_sleep_mode()` - Power saving
-
----
-
-### C++ Wrappers - Object-Oriented Interface
-
-C++ wrappers provide safer, more convenient interfaces over the C drivers with:
-- **RAII** - Automatic resource cleanup via destructors
-- **Class Methods** - Type-safe, organized functions
-- **Callbacks** - Function-based event handling for received data
-- **Exception Safety** - Better error handling patterns
-
-#### LoRa Class
+### Initialization
 
 ```cpp
-class LoRa {
-    // See main README for full API documentation
-};
+#include "Screen.hpp"
+
+Screen screen;  // Automatically initializes display
+auto& display = screen.display();
 ```
 
-**Benefits over C driver**:
-- No need to manually manage state variables
-- Automatic mode tracking
-- Type-safe callback mechanism
-- Object-oriented frequency/SF configuration
-
-**Usage Pattern**:
-```cpp
-LoRa radio;  // Constructor initializes internal state
-radio.init(915000000, LORA_SF_7);
-radio.setRxCallback(my_callback);
-radio.setRxMode();
-// Callbacks invoke automatically when data arrives
-// Destructor cleans up on scope exit
-```
-
----
-
-#### Display Class
+### Drawing Operations
 
 ```cpp
-class Display {
-    // See main README for full API documentation
-};
+// Fill operations
+display.fillScreen(color);
+display.fillRect(x, y, width, height, color);
+display.fillCircle(centerX, centerY, radius, color);
+
+// Outline operations
+display.drawRect(x, y, width, height, color);
+display.drawCircle(centerX, centerY, radius, color);
+display.drawLine(x1, y1, x2, y2, color);
+display.drawPixel(x, y, color);
+
+// Text operations
+display.setCursor(x, y);
+display.setTextColor(color);
+display.setTextSize(size);
+display.print("Text");
+display.println(123);
+
+// Bitmap operations
+display.drawBitmap(x, y, bitmap, width, height, color);
+display.drawRGBBitmap(x, y, bitmap, width, height);
 ```
 
-**Benefits over C driver**:
-- No need for manual buffer management
-- Type-safe color values
-- Method chaining friendly
-- Automatic display deinitialization
+### Colors
 
-**Usage Pattern**:
+16-bit RGB565 format:
 ```cpp
-Display screen;
-screen.init(15, 16, 17, spi0, 25000000);
-screen.fillScreen(COLOR_BLACK);
-screen.drawString(10, 10, "Hello!", COLOR_WHITE, COLOR_BLACK);
-// Destructor cleans up on scope exit
+// Common colors
+uint16_t BLACK = 0x0000;
+uint16_t WHITE = 0xFFFF;
+uint16_t RED = 0xF800;
+uint16_t GREEN = 0x07E0;
+uint16_t BLUE = 0x001F;
+uint16_t YELLOW = 0xFFE0;
+uint16_t CYAN = 0x07FF;
+uint16_t MAGENTA = 0xF81F;
+
+// Custom color: (R5 << 11) | (G6 << 5) | B5
+uint16_t myColor = (31 << 11) | (63 << 5) | 31;  // White
 ```
 
----
+### SPI Configuration
 
-## CMake Build Configuration
+Currently configured at:
+- **Speed**: 62.5 MHz (fast enough for smooth animations)
+- **GPIO 16-21**: SPI0 pins
+- **Interface**: 4-wire SPI + command/data control
 
-The `CMakeLists.txt` defines how these drivers are compiled and linked:
+To modify: Edit `game/Screen.cpp`
 
-### C Driver Libraries
+## Joystick (Analog Input)
 
-```cmake
-add_library(pico_drivers_c_lora INTERFACE)
-```
-- **Type**: INTERFACE library (header-only + object files)
-- **Targets**: Projects that need LoRa
-- **Usage**: `target_link_libraries(my_app pico_drivers_c_lora)`
+**Analog joystick with button**
 
-```cmake
-add_library(pico_drivers_c_display INTERFACE)
-```
-- **Type**: INTERFACE library
-- **Targets**: Projects that need display
-- **Usage**: `target_link_libraries(my_app pico_drivers_c_display)`
+### Hardware Pins
 
-### C++ Wrapper Library
+- **VRX**: GPIO 26 (ADC0)
+- **VRY**: GPIO 27 (ADC1)
+- **SW**: GPIO 28 (digital, active-low)
 
-```cmake
-add_library(pico_drivers_cpp STATIC ...)
-```
-- **Type**: Static library (compiled, not header-only)
-- **Targets**: Projects needing C++ interfaces
-- **Usage**: `target_link_libraries(my_app pico_drivers_cpp)`
-- **Automatically links**: Both C drivers + dependencies
+### Usage
 
----
-
-## Using These Drivers in Your Project
-
-### Option 1: Use C++ Wrappers (Recommended)
-
-In your `CMakeLists.txt`:
-```cmake
-add_executable(my_app main.cpp)
-
-target_link_libraries(my_app
-    pico_drivers_cpp    # Includes C drivers automatically!
-    pico_stdlib
-)
-
-pico_enable_stdio_usb(my_app 1)
-pico_add_extra_outputs(my_app)
-```
-
-In your `main.cpp`:
 ```cpp
-#include "Display.hpp"
-#include "LoRa.hpp"
+#include "Joystick.hpp"
 
-int main() {
-    Display screen;
-    LoRa radio;
-    // Use C++ class APIs
+Joystick joystick;
+
+// Continuous analog reading (-1.0 to 1.0)
+float xNorm = joystick.readXNormalized();
+float yNorm = joystick.readYNormalized();
+
+// Discrete direction (-100 to 100) with deadzone
+int16_t dx = 0, dy = 0;
+joystick.getDirection(dx, dy, 5.0f);  // 5 pixels/frame sensitivity
+
+// Button check (returns true if pressed)
+if (joystick.isButtonPressed()) {
+    // Handle button
 }
 ```
 
-### Option 2: Use C Drivers Directly
+### Calibration
 
-In your `CMakeLists.txt`:
-```cmake
-add_executable(my_app main.c)
+See `examples/game1/touch_calibration.uf2` for calibration utilities. Joystick has built-in deadzone handling to ignore drift.
 
-target_link_libraries(my_app
-    pico_drivers_c_display
-    pico_drivers_c_lora
-    pico_stdlib
-)
+## Audio (PWM Tone Generation)
 
-target_include_directories(my_app PRIVATE
-    ${CMAKE_CURRENT_LIST_DIR}/../drivers/c_drivers/lora
-    ${CMAKE_CURRENT_LIST_DIR}/../drivers/c_drivers/display
-)
+**Hardware PWM on GPIO 14**
 
-pico_add_extra_outputs(my_app)
-```
-
-In your `main.c`:
-```c
-#include "ili9341_display.h"
-#include "lora_radio.h"
-
-int main() {
-    display_init_default();
-    lora_init_default();
-    // Use C function APIs
-}
-```
-
-### Option 3: Mix Both (Advanced)
-
-You can use C++ wrappers for convenience AND call C functions directly if needed:
+### Usage
 
 ```cpp
-#include "Display.hpp"
-#include "lora_radio.h"
+#include "AudioChannel.hpp"
 
-// Use Display class
-Display screen;
+AudioChannel audio(14);  // GPIO 14
+audio.init();
 
-// Call C function directly
-lora_transmit(data, len);
+// Play predefined sounds
+audio.playCoin();      // Short beep
+audio.playHit();       // Impact sound
+audio.playJump();      // Jump sound
+audio.playVictory();   // Victory jingle
+
+// Play custom tone
+audio.playTone(440, 250);  // 440 Hz (A4) for 250 ms
+
+// Use Note enum
+audio.playTone(NOTE_C4, 100);  // Play C4 for 100ms
 ```
 
----
+### Available Notes
 
-## Adding New Drivers
+```cpp
+// Enum: NOTE_C3, NOTE_CS3, NOTE_D3, NOTE_DS3, ... NOTE_B6
+// Range: C3 (131 Hz) to B6 (1976 Hz)
 
-To add a new driver to this directory:
+// Semi-tone: each 1.06x frequency
+audio.playTone(NOTE_A4, 250);  // A4 = 440 Hz
+```
 
-1. **Create driver subdirectory**:
-   ```bash
-   mkdir drivers/c_drivers/my_device
-   ```
+### Specifications
 
-2. **Create C driver files**:
-   - `my_device.h` - Interface/types
-   - `my_device.c` - Implementation
+- **Range**: 131 Hz - 1976 Hz (C3 to B6)
+- **Duration**: Configurable per tone
+- **Hardware**: PWM slice 7 on GPIO 14
 
-3. **Update `drivers/CMakeLists.txt`**:
-   ```cmake
-   add_library(pico_drivers_c_my_device INTERFACE)
-   target_sources(pico_drivers_c_my_device INTERFACE
-       ${CMAKE_CURRENT_LIST_DIR}/c_drivers/my_device/my_device.c
-   )
-   target_include_directories(pico_drivers_c_my_device INTERFACE
-       ${CMAKE_CURRENT_LIST_DIR}/c_drivers/my_device
-   )
-   target_link_libraries(pico_drivers_c_my_device INTERFACE
-       pico_stdlib
-       # Other dependencies
-   )
-   ```
+## SPI Bus (Shared)
 
-4. **Create C++ wrapper** (optional):
-   - `MyDevice.hpp` - Class declaration
-   - `MyDevice.cpp` - Implementation
-   - Update CMakeLists.txt to include new files in `pico_drivers_cpp`
+Multiple devices share SPI0:
+- **Display (ILI9341)**: SPI0 at 62.5 MHz
+- **Touch Screen (XPT2046)**: SPI0 (note: currently non-functional)
 
-5. **Document**:
-   - Add section to `drivers/README.md`
-   - Include usage examples
-   - Document hardware connections
+### Pins
 
----
+- **MOSI**: GPIO 19
+- **MISO**: GPIO 16
+- **CLK**: GPIO 18
+- **Display CS**: GPIO 17
+- **Touch CS**: GPIO 20
 
-## Testing Drivers
+Note: Touch input did not work reliably and was superseded by joystick input.
 
-To test drivers individually:
+## ADC (Analog-to-Digital Conversion)
 
-1. Create a test project: `mkdir test_lora`
-2. Create `test_lora/CMakeLists.txt` linking just that driver
-3. Create `test_lora/main.cpp` with test code
-4. Build and verify behavior
+**Built into joystick driver**
 
----
+### Channels
 
-## Version History
+- **ADC0 (GPIO 26)**: Joystick X
+- **ADC1 (GPIO 27)**: Joystick Y
 
-- **v1.0** (Initial Release)
-  - LoRa C driver for SX126x
-  - Display C driver for ILI9341
-  - C++ wrappers for both drivers
-  - Integrated with Pico SDK 2.2.0
+### Reference
 
----
+- **Range**: 0-4095 (12-bit)
+- **Reference**: 3.3V
+- **Conversion time**: ~2 µs
 
-## Maintenance Notes
+Joystick driver handles calibration and normalization automatically.
 
-- Drivers are focused on core functionality only
-- Bug fixes maintain backward compatibility
-- New features added via new functions, not API changes
-- Documentation updated with every release
+## PWM (Pulse Width Modulation)
 
----
+**Used for audio output and future LED control**
 
-See the main [README.md](../README.md) for project overview and usage instructions.
+### Current Usage
+
+- **Slice 7, GPIO 14**: Audio output
+
+### Future Expansion
+
+Can use other slices for:
+- LED brightness control
+- Motor speed control
+- Servo control
+
+## GPIO Assignments
+
+Summary of all GPIO usage:
+
+```
+GPIO  2  - LoRa ANT (if applicable)
+GPIO  3  - LoRa BUSY
+GPIO  4  - LoRa MISO (SPI1)
+GPIO  5  - LoRa NSS
+GPIO  6  - LoRa CLK (SPI1)
+GPIO  7  - LoRa MOSI (SPI1)
+GPIO 14  - Audio (PWM)
+GPIO 15  - LoRa DIO1
+GPIO 16  - Display MISO (SPI0)
+GPIO 17  - Display CS
+GPIO 18  - Display CLK (SPI0)
+GPIO 19  - Display MOSI (SPI0)
+GPIO 20  - Touch CS
+GPIO 21  - Display DC/RS
+GPIO 26  - Joystick VRX (ADC0)
+GPIO 27  - Joystick VRY (ADC1)
+GPIO 28  - Joystick SW (Button)
+```
+
+## Unsupported / Disabled
+
+### Touch Screen (XPT2046)
+
+The touch screen driver is included but **not functional** on current hardware:
+- Returns cached values instead of actual touch position
+- Root cause: Hardware-level issue with XPT2046 controller
+- Workaround: Joystick provides alternative input method
+
+Touch driver files preserved in framework for reference:
+- `game/xpt2046.c/h`
+- `examples/game1/touch_test.cpp`
+
+## Adding New Hardware
+
+To add a new hardware driver:
+
+1. **Create C/C++ wrapper** in `drivers/cpp_wrappers/`
+2. **Update CMakeLists.txt** to build and link the driver
+3. **Add to game/CMakeLists.txt** if reusable across games
+4. **Document in this file**
+
+Example pattern:
+```cpp
+// MyDriver.hpp
+class MyDriver {
+public:
+    MyDriver(uint8_t pin);
+    void init();
+    void update();
+    // ...
+private:
+    uint8_t pin;
+};
+```
+
+## Troubleshooting
+
+### Display not showing
+
+1. Check voltage levels (3.3V)
+2. Verify SPI pins (16-21): CLK, MOSI, MISO, CS, DC
+3. Test with `touch_calibration.uf2`
+4. Check display contrast/backlight
+
+### Joystick drifting
+
+Deadzone handles minor drift automatically. If severe:
+1. Check voltage on ADC pins (1.5-1.8V idle)
+2. Recalibrate if supported
+3. Check for loose connections
+
+### Audio not working
+
+1. Verify GPIO 14 connection to speaker/buzzer
+2. Check for inverted polarity (should have capacitor in series)
+3. Test with `buzzer_test.uf2`
+4. Ensure `hardware_pwm` linked in CMakeLists.txt
+
+### LoRa not connecting
+
+See [LoRa.md](LoRa.md) Troubleshooting section
+
+## See Also
+
+- [Game Framework Guide](Game-Framework.md)
+- [API Reference](API-Reference.md)
+- [Build System](Build-System.md)

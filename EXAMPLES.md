@@ -1,393 +1,212 @@
-# RaiBoard Project Examples
+# Examples & Reference Projects
 
-Common project structures and examples for RaiBoard.
+Learn from working examples and test utilities.
 
----
+## Game Examples
 
-## Table of Contents
+### Game1: Coin Catcher (Beginner)
 
-- [Simple Display App](#simple-display-app)
-- [LoRa Communication](#lora-communication)
-- [Multi-Module Project](#multi-module-project)
-- [Using Only Display](#using-only-display)
-- [Using Only LoRa](#using-only-lora)
-- [Hardware Integration Examples](#hardware-integration-examples)
+**Location**: `examples/game1/`
 
----
+**Objective**: Catch falling silver coins, avoid asteroids
 
-## Simple Display App
+**Features**:
+- Basic game loop using Game framework
+- Joystick input handling
+- Collision detection
+- Sound effects
+- Score tracking
+- Sprite rendering
 
-Bare minimum project for drawing on the display.
+**What to learn**:
+- How to extend Game class
+- Implementing onInit/onUpdate/onRender
+- Joystick input
+- Audio triggers
+- Simple physics (gravity)
 
-### Project Structure
-
-```
-display_demo/
-├── CMakeLists.txt
-└── main.cpp
-```
-
-### CMakeLists.txt
-
-```cmake
-cmake_minimum_required(VERSION 3.12)
-
-add_executable(display_demo main.cpp)
-
-target_link_libraries(display_demo
-    pico_drivers_cpp
-    pico_stdlib
-)
-
-pico_enable_stdio_usb(display_demo 1)
-pico_add_extra_outputs(display_demo)
-```
-
-### main.cpp
-
-```cpp
-#include "pico/stdlib.h"
-#include "Display.hpp"
-
-int main() {
-    stdio_init_all();
-    
-    // Initialize display
-    Display screen;
-    if (!screen.init(15, 16, 17, 18, 19, -1, spi0, 25000000)) {
-        printf("Display init failed!\n");
-        return -1;
-    }
-    
-    // Clear screen
-    screen.fillScreen(COLOR_BLACK);
-    sleep_ms(500);
-    
-    // Draw various shapes
-    screen.fillRectangle(10, 10, 100, 50, COLOR_BLUE);
-    screen.drawCircle(150, 50, 30, COLOR_RED);
-    screen.drawLine(10, 100, 230, 100, COLOR_GREEN);
-    
-    // Draw text
-    screen.drawString(30, 150, "RAIBoard", COLOR_WHITE, COLOR_BLACK);
-    screen.drawString(20, 200, "Display Test", COLOR_CYAN, COLOR_BLACK);
-    
-    // Main loop
-    int count = 0;
-    while (1) {
-        char buffer[32];
-        snprintf(buffer, sizeof(buffer), "Count: %d", count++);
-        screen.drawString(50, 250, buffer, COLOR_YELLOW, COLOR_BLACK);
-        sleep_ms(1000);
-    }
-    
-    return 0;
-}
-```
-
-### Setup in Main CMakeLists.txt
-
-Add to `/raiboard/CMakeLists.txt`:
-
-```cmake
-add_subdirectory(drivers)
-add_subdirectory(display_demo)
-```
-
-### Build and Run
-
+**Build & Run**:
 ```bash
-cd /raiboard/build
-cmake ..
-ninja
-# Load build/display_demo/display_demo.uf2 to Pico
+ninja game1
+picotool load build/examples/game1/game1.uf2 -fx
 ```
+
+**Code Walkthrough**:
+
+The game splits gameplay into three phases:
+
+1. **Input Handling** (`handleInput()`):
+   - Reads joystick position with deadzone
+   - Clamps player sprite to screen edges
+   - Updates player position
+
+2. **Game Logic** (`handleCollisions()`):
+   - Updates falling object physics
+   - Detects collisions with player
+   - Triggers sound effects on collision
+   - Removes off-screen objects
+
+3. **Spawning** (`spawnCoins()` / `spawnAsteroids()`):
+   - Spawns objects at intervals
+   - Uses frame counter for pseudo-random positioning
+   - Cycles through available object slots
+
+**Key Files**:
+- `examples/game1/CoinGame.hpp` - Full game implementation
+- `examples/game1/main.cpp` - Entry point
+- `examples/game1/assets.hpp` - Sprite bitmap data
+- `examples/game1/include/ILI9341defines.h` - Display constants
 
 ---
 
-## LoRa Communication
+### Asteroids: Classic Arcade (Intermediate)
 
-Simple LoRa transmitter/receiver.
+**Location**: `examples/asteroids/`
 
-### Project Structure
+**Objective**: Classic Asteroids-style shooting game
 
-```
-lora_demo/
-├── CMakeLists.txt
-└── main.cpp
-```
+**Features**:
+- Player rotation with joystick
+- Bullet firing mechanism
+- Asteroid spawning and splitting
+- Shooting physics
+- High score tracking
+- Game states (intro, playing, game-over)
 
-### CMakeLists.txt
+**What to learn**:
+- More complex game states
+- Vector-based movement
+- Projectile systems
+- Enemy spawn waves
+- Score/lives management
 
-```cmake
-cmake_minimum_required(VERSION 3.12)
+**Status**: Reference implementation available
 
-add_executable(lora_demo main.cpp)
-
-target_link_libraries(lora_demo
-    pico_drivers_cpp
-    pico_stdlib
-)
-
-pico_enable_stdio_usb(lora_demo 1)
-pico_add_extra_outputs(lora_demo)
-```
-
-### main.cpp - Simple Transmitter
-
-```cpp
-#include "pico/stdlib.h"
-#include "LoRa.hpp"
-#include "Display.hpp"
-
-int main() {
-    stdio_init_all();
-    
-    // Initialize display
-    Display screen;
-    screen.init(15, 16, 17, 18, 19, -1, spi0, 25000000);
-    screen.fillScreen(COLOR_BLACK);
-    screen.drawString(50, 50, "LoRa TX Demo", COLOR_WHITE, COLOR_BLACK);
-    
-    // Initialize LoRa
-    LoRa radio;
-    if (!radio.init(915000000, LORA_SF_7)) {
-        printf("LoRa init failed!\n");
-        screen.drawString(30, 100, "LoRa Init Failed!", COLOR_RED, COLOR_BLACK);
-        while (1) sleep_ms(1000);
-    }
-    
-    screen.drawString(30, 120, "Ready to TX", COLOR_GREEN, COLOR_BLACK);
-    
-    // Transmit counter
-    uint8_t counter = 0;
-    while (1) {
-        // Create message
-        uint8_t message[10] = {0xAA, 0xBB, counter};
-        
-        // Transmit
-        if (radio.transmit(message, 3)) {
-            printf("Transmitted packet %d\n", counter);
-            char buf[32];
-            snprintf(buf, sizeof(buf), "TX: %d", counter);
-            screen.drawString(50, 150, buf, COLOR_CYAN, COLOR_BLACK);
-        }
-        
-        counter++;
-        sleep_ms(2000);
-    }
-    
-    return 0;
-}
-```
-
-### main.cpp - Simple Receiver
-
-```cpp
-#include "pico/stdlib.h"
-#include "LoRa.hpp"
-#include "Display.hpp"
-
-Display* g_screen = nullptr;
-int rx_count = 0;
-int rssi_value = 0;
-
-void rx_callback(const uint8_t* data, size_t len, int16_t rssi, int8_t snr) {
-    rx_count++;
-    rssi_value = rssi;
-    
-    printf("Received %d bytes, RSSI: %d, SNR: %d\n", len, rssi, snr);
-    
-    if (g_screen) {
-        char buf[32];
-        snprintf(buf, sizeof(buf), "RX: %d", rx_count);
-        g_screen->drawString(50, 150, buf, COLOR_GREEN, COLOR_BLACK);
-        
-        snprintf(buf, sizeof(buf), "RSSI: %d", rssi);
-        g_screen->drawString(50, 180, buf, COLOR_YELLOW, COLOR_BLACK);
-    }
-}
-
-int main() {
-    stdio_init_all();
-    
-    // Initialize display
-    Display screen;
-    screen.init(15, 16, 17, 18, 19, -1, spi0, 25000000);
-    screen.fillScreen(COLOR_BLACK);
-    screen.drawString(50, 50, "LoRa RX Demo", COLOR_WHITE, COLOR_BLACK);
-    g_screen = &screen;
-    
-    // Initialize LoRa
-    LoRa radio;
-    if (!radio.init(915000000, LORA_SF_7)) {
-        printf("LoRa init failed!\n");
-        screen.drawString(30, 100, "LoRa Init Failed!", COLOR_RED, COLOR_BLACK);
-        while (1) sleep_ms(1000);
-    }
-    
-    // Set receive callback
-    radio.setRxCallback(rx_callback);
-    
-    // Start receiving
-    radio.setRxMode();
-    screen.drawString(30, 120, "Listening...", COLOR_GREEN, COLOR_BLACK);
-    
-    // Main loop
-    while (1) {
-        tight_loop_contents();
-    }
-    
-    return 0;
-}
-```
+**Time to implement**: ~1-2 hours from Game1 template
 
 ---
 
-## Multi-Module Project
+## Utility Tools
 
-Larger project with separate files for organization.
+### Touch Calibration & Testing
 
-### Project Structure
+**Location**: `examples/game1/touch_calibration.uf2`
 
-```
-weather_station/
-├── CMakeLists.txt
-├── main.cpp
-├── display_manager.h
-├── display_manager.cpp
-├── sensor_reader.h
-└── sensor_reader.cpp
-```
+**Purpose**: Test and calibrate touch screen (note: hardware non-functional)
 
-### CMakeLists.txt
+**Features**:
+- Reports touch coordinates
+- Verifies SPI communication
+- Useful for hardware diagnostics
 
-```cmake
-cmake_minimum_required(VERSION 3.12)
-
-add_executable(weather_station
-    main.cpp
-    display_manager.cpp
-    sensor_reader.cpp
-)
-
-target_include_directories(weather_station PRIVATE
-    ${CMAKE_CURRENT_LIST_DIR}
-)
-
-target_link_libraries(weather_station
-    pico_drivers_cpp
-    pico_stdlib
-    hardware_adc
-    hardware_timer
-)
-
-pico_enable_stdio_usb(weather_station 1)
-pico_add_extra_outputs(weather_station)
+**Run**:
+```bash
+ninja touch_calibration
+picotool load build/examples/game1/touch_calibration.uf2 -fx
 ```
 
-### display_manager.h
+### Touch Input Test
 
+**Location**: `examples/game1/touch_test.uf2`
+
+**Purpose**: Real-time touch input visualization
+
+**Features**:
+- Draws crosshair at touch position
+- Shows pressure value
+- Tests detection responsiveness
+
+**Note**: Non-functional due to XPT2046 hardware issue
+
+### Audio Test
+
+**Location**: `examples/game1/buzzer_test.uf2`
+
+**Purpose**: Test sound system and play various tones
+
+**Features**:
+- Plays all predefined sound effects
+- Tests custom tone generation
+- Verifies PWM/audio GPIO
+
+**Run**:
+```bash
+ninja buzzer_test
+picotool load build/examples/game1/buzzer_test.uf2 -fx
+```
+
+**Output**: Sequence of beeps and tones on speaker
+
+---
+
+## LoRa Communication Examples
+
+### Point-to-Point Receiver
+
+**Location**: `examples/lora/p2p_display/`
+
+**Purpose**: Receive and display LoRa radio packets
+
+**Features**:
+- Initializes SX126x radio
+- Receives variable-length packets
+- Displays received data on TFT screen
+- Shows packet count and statistics
+
+**Hardware Setup**:
+- Two Pico boards with LoRa modules
+- Both running compatible firmware
+- Same frequency and spreading factor
+
+**Run**:
+1. Flash on receiver board
+2. Flash transmitter on sender board
+3. View received messages on display
+
+**See**: [LoRa.md](LoRa.md) for detailed LoRa explanation
+
+---
+
+## Creating Your Own Game
+
+Use **Game1** as a template:
+
+1. **Copy** `examples/game1/` to `examples/mygame/`
+2. **Rename** in `CMakeLists.txt`
+3. **Edit** `CoinGame.hpp` → `MyGame.hpp`
+4. **Implement** your game logic
+5. **Build**: `ninja mygame`
+
+Complete walkthrough: [Game Framework Guide](Game-Framework.md)
+
+---
+
+## Example Project Structure
+
+When creating a new example game, follow this structure:
+
+```
+examples/mygame/
+├── CMakeLists.txt          # Project config
+├── main.cpp                # Entry point
+├── MyGame.hpp              # Game class (inherits Game)
+├── assets.hpp              # Sprite/bitmap data
+└── include/
+    └── constants.h         # Game constants
+```
+
+**Minimal main.cpp**:
 ```cpp
-#ifndef DISPLAY_MANAGER_H
-#define DISPLAY_MANAGER_H
-
-#include "Display.hpp"
-
-class DisplayManager {
-private:
-    Display* screen;
-    
-public:
-    DisplayManager();
-    ~DisplayManager();
-    
-    bool initialize();
-    void updateTemperature(float temp);
-    void updateHumidity(float humidity);
-    void updateStatus(const char* status);
-};
-
-#endif // DISPLAY_MANAGER_H
-```
-
-### display_manager.cpp
-
-```cpp
-#include "display_manager.h"
-
-DisplayManager::DisplayManager() : screen(nullptr) {}
-
-DisplayManager::~DisplayManager() {
-    if (screen) delete screen;
-}
-
-bool DisplayManager::initialize() {
-    screen = new Display();
-    if (!screen->init(15, 16, 17, 18, 19, -1, spi0, 25000000)) {
-        return false;
-    }
-    screen->fillScreen(COLOR_BLACK);
-    return true;
-}
-
-void DisplayManager::updateTemperature(float temp) {
-    char buf[32];
-    snprintf(buf, sizeof(buf), "Temp: %.1f C", temp);
-    screen->drawString(10, 50, buf, COLOR_WHITE, COLOR_BLACK);
-}
-
-void DisplayManager::updateHumidity(float humidity) {
-    char buf[32];
-    snprintf(buf, sizeof(buf), "Humidity: %.1f%%", humidity);
-    screen->drawString(10, 100, buf, COLOR_WHITE, COLOR_BLACK);
-}
-
-void DisplayManager::updateStatus(const char* status) {
-    screen->drawString(10, 200, status, COLOR_CYAN, COLOR_BLACK);
-}
-```
-
-### main.cpp
-
-```cpp
-#include "pico/stdlib.h"
-#include "display_manager.h"
-#include "sensor_reader.h"
+#include "Screen.hpp"
+#include "MyGame.hpp"
 
 int main() {
     stdio_init_all();
+    sleep_ms(1000);
     
-    // Initialize display
-    DisplayManager display;
-    if (!display.initialize()) {
-        printf("Display init failed!\n");
-        return -1;
-    }
-    display.updateStatus("Initializing...");
-    
-    // Initialize sensors
-    SensorReader sensors;
-    if (!sensors.initialize()) {
-        printf("Sensor init failed!\n");
-        display.updateStatus("Sensor Init Failed!");
-        while (1) sleep_ms(1000);
-    }
-    
-    display.updateStatus("Ready!");
-    
-    // Main loop
-    while (1) {
-        float temp = sensors.readTemperature();
-        float humidity = sensors.readHumidity();
-        
-        display.updateTemperature(temp);
-        display.updateHumidity(humidity);
-        
-        printf("Temp: %.1f, Humidity: %.1f\n", temp, humidity);
-        
-        sleep_ms(1000);
-    }
+    Screen screen;
+    MyGame game(screen);
+    game.run();
     
     return 0;
 }
@@ -395,238 +214,137 @@ int main() {
 
 ---
 
-## Using Only Display
+## Learning Path
 
-Project that doesn't use LoRa.
+For beginners:
 
-### CMakeLists.txt
+1. **Start**: Review Game1 code
+   - Understand Game lifecycle
+   - Learn Sprite/Screen APIs
+   - See input handling pattern
 
-```cmake
-cmake_minimum_required(VERSION 3.12)
+2. **Expand**: Game1 modifications
+   - Change spawn rates
+   - Add new object types
+   - Modify rendering/colors
 
-add_executable(display_only main.cpp)
+3. **Create**: Your first game
+   - Use Game1 as template
+   - Implement simple mechanic
+   - Build and test
 
-target_link_libraries(display_only
-    pico_drivers_c_display  # Just the display driver
-    pico_stdlib
-)
+4. **Advanced**: Asteroids example
+   - State machines
+   - Complex collision
+   - Score/waves
+   - Audio integration
 
-target_include_directories(display_only PRIVATE
-    ${CMAKE_CURRENT_LIST_DIR}/../drivers/c_drivers/display
-)
-
-pico_add_extra_outputs(display_only)
-```
-
-### main.cpp (C Style)
-
-```c
-#include "pico/stdlib.h"
-#include "ili9341_display.h"
-
-int main() {
-    stdio_init_all();
-    
-    display_init_default();
-    display_fill_screen(COLOR_BLACK);
-    
-    display_write_string(50, 100, "Hello Display!", COLOR_WHITE, COLOR_BLACK);
-    
-    while (1) {
-        sleep_ms(1000);
-    }
-    
-    return 0;
-}
-```
+5. **Wireless**: LoRa features
+   - Add multiplayer elements
+   - Network play
+   - Sensor data visualization
 
 ---
 
-## Using Only LoRa
+## Tips & Tricks
 
-Project that doesn't use display.
-
-### CMakeLists.txt
-
-```cmake
-cmake_minimum_required(VERSION 3.12)
-
-add_executable(lora_only main.cpp)
-
-target_link_libraries(lora_only
-    pico_drivers_c_lora     # Just the LoRa driver
-    pico_stdlib
-)
-
-target_include_directories(lora_only PRIVATE
-    ${CMAKE_CURRENT_LIST_DIR}/../drivers/c_drivers/lora
-)
-
-pico_enable_stdio_usb(lora_only 1)
-pico_add_extra_outputs(lora_only)
-```
-
-### main.cpp (C Style)
-
-```c
-#include "pico/stdlib.h"
-#include "lora_radio.h"
-
-int main() {
-    stdio_init_all();
-    
-    if (!lora_init_default()) {
-        printf("LoRa init failed!\n");
-        return -1;
-    }
-    
-    printf("LoRa initialized\n");
-    
-    // Transmit data
-    uint8_t data[] = {0xAA, 0xBB, 0xCC};
-    lora_transmit(data, 3);
-    printf("Data transmitted\n");
-    
-    while (1) {
-        sleep_ms(1000);
-    }
-    
-    return 0;
-}
-```
-
----
-
-## Hardware Integration Examples
-
-### With Temperature Sensor (ADC)
+### Optimizing Performance
 
 ```cpp
-#include "pico/stdlib.h"
-#include "hardware/adc.h"
-#include "Display.hpp"
-
-int main() {
-    stdio_init_all();
-    adc_init();
-    adc_gpio_init(26);  // ADC channel 0 on GPIO 26
-    
-    Display screen;
-    screen.init(15, 16, 17, 18, 19, -1, spi0, 25000000);
-    screen.fillScreen(COLOR_BLACK);
-    
-    while (1) {
-        adc_select_input(0);
-        uint16_t raw = adc_read();
-        
-        // Convert to voltage (assuming 3.3V reference)
-        float voltage = raw * 3.3f / 4096.0f;
-        
-        // Convert to temperature (adjust based on your sensor)
-        float temp = (voltage - 0.5f) / 0.01f;
-        
-        char buf[32];
-        snprintf(buf, sizeof(buf), "Temp: %.1f C", temp);
-        screen.drawString(50, 100, buf, COLOR_WHITE, COLOR_BLACK);
-        
-        sleep_ms(1000);
+// Bad: Rendering every pixel every frame
+for (int x = 0; x < 240; x++) {
+    for (int y = 0; y < 320; y++) {
+        display.drawPixel(x, y, color);
     }
-    
-    return 0;
+}
+
+// Good: Fill rectangles
+display.fillRect(x, y, w, h, color);
+```
+
+### Sound Feedback
+
+Add audio cues for:
+- User actions (jump, shoot)
+- Collectibles (coins, power-ups)
+- Danger (collision, lose)
+- Victory states
+
+```cpp
+void onCollision(GameObject& a, GameObject& b) {
+    audio.playHit();
 }
 ```
 
-### With Button Input
+### Sprite Animation
 
+Simple animation by changing bitmap:
 ```cpp
-#include "pico/stdlib.h"
-#include "Display.hpp"
-
-const int BUTTON_PIN = 28;
-
-bool button_pressed() {
-    gpio_init(BUTTON_PIN);
-    gpio_set_dir(BUTTON_PIN, GPIO_IN);
-    gpio_pull_up(BUTTON_PIN);
-    
-    return !gpio_get(BUTTON_PIN);  // Button pulls low when pressed
-}
-
-int main() {
-    stdio_init_all();
-    
-    Display screen;
-    screen.init(15, 16, 17, 18, 19, -1, spi0, 25000000);
-    screen.fillScreen(COLOR_BLACK);
-    
-    int count = 0;
-    
-    while (1) {
-        if (button_pressed()) {
-            count++;
-            char buf[32];
-            snprintf(buf, sizeof(buf), "Count: %d", count);
-            screen.drawString(50, 100, buf, COLOR_CYAN, COLOR_BLACK);
-            
-            // Debounce
-            sleep_ms(200);
-        }
-    }
-    
-    return 0;
+if (frame % 10 == 0) {
+    player.setBitmap(PLAYER_WALK[frameIndex++]);
 }
 ```
 
-### With UART Communication
+### Debug Output
 
+Enable printf via USB serial:
 ```cpp
-#include "pico/stdlib.h"
-#include "hardware/uart.h"
-#include "Display.hpp"
+printf("Debug: score=%d, x=%.1f\n", score, pos.x);
+```
 
-int main() {
-    stdio_init_all();
-    
-    // Initialize UART0 on GPIO 0/1
-    uart_init(uart0, 9600);
-    gpio_set_function(0, GPIO_FUNC_UART);
-    gpio_set_function(1, GPIO_FUNC_UART);
-    
-    Display screen;
-    screen.init(15, 16, 17, 18, 19, -1, spi0, 25000000);
-    screen.fillScreen(COLOR_BLACK);
-    
-    while (1) {
-        if (uart_is_readable(uart0)) {
-            char c = uart_getc(uart0);
-            printf("Received: %c\n", c);
-            screen.drawChar(50, 100, c, COLOR_WHITE, COLOR_BLACK);
-        }
-        
-        sleep_ms(100);
-    }
-    
-    return 0;
-}
+View at 115200 baud in terminal:
+```bash
+picocom /dev/ttyACM0
 ```
 
 ---
 
-## Summary
+## Common Issues & Solutions
 
-When creating a new project:
+### Game runs too fast/slow
 
-1. **Choose your base template** - See examples above
-2. **Copy and modify** - Adjust for your hardware
-3. **Create CMakeLists.txt** - Use the relevant template
-4. **Add to main CMakeLists.txt** - Register subdirectory
-5. **Build and upload** - `ninja` in build directory
+Game loop speed depends on:
+- Display update speed (SPI 62.5MHz)
+- Physics calculations
+- Number of sprites
 
-For more information:
-- [QUICKSTART.md](../QUICKSTART.md) - Get started in 5 minutes
-- [README.md](../README.md) - Full API documentation
-- [CMAKE_GUIDE.md](../CMAKE_GUIDE.md) - Build system details
+**Solution**: Use `deltaTime` for frame-rate independent movement:
+```cpp
+void onUpdate(float deltaTime) {
+    position += velocity * deltaTime;
+}
+```
+
+### Flicker visible
+
+Caused by clearing screen every frame.
+
+**Solutions**:
+1. Increase SPI speed (already at 62.5MHz)
+2. Only redraw changed areas
+3. Implement double-buffering (advanced)
+
+### Objects disappearing
+
+Check:
+1. Drawing order (render in correct sequence)
+2. Color matching screen background
+3. Collision detection removing unintended objects
+4. Screen bounds (0-240, 0-320)
+
+### Memory issues
+
+Pico has 264KB RAM - be careful with:
+1. Large bitmaps (store in program memory with `const`)
+2. Dynamic allocation in loops
+3. Deep function call stacks
 
 ---
 
-**These examples show the power and flexibility of RAIBoard - use only the drivers you need, and organize your code however makes sense for your project!**
+## See Also
+
+- [Home](Home.md)
+- [Game Framework](Game-Framework.md)
+- [LoRa Guide](LoRa.md)
+- [API Reference](API-Reference.md)
+- [Build System](Build-System.md)
