@@ -1,4 +1,4 @@
-# RaiBoard Documentation Index
+# RaiBoard Documentation
 
 Welcome to RaiBoard! This document helps you navigate all available documentation.
 
